@@ -201,3 +201,34 @@ export function mergeImportDuplicates<T extends DedupeEntry>(groups: VariantGrou
   }
   return { entries: entries.filter(e => !drop.has(e)).map(e => replace.get(e) ?? e), merged };
 }
+
+/**
+ * P-3011-27A (Aufsicht 30.11.2026, stele-294 / Ali 1005008624865295): AliExpress liefert dieselbe Farbe aus mehreren Lagern
+ * ("Ships From" Germany / United Kingdom / China). "Ships From" ist keine eBay-Variante und wurde deshalb beim Zusammenführen ignoriert →
+ * mergeImportDuplicates hielt die SKU mit dem größten Lager (UK …237) statt der gewählten DE-SKU …235.
+ * Regel: Vor dem Zusammenführen bleiben nur Einträge, deren eigenes "Ships From" zur gewählten Herkunft des Produkts passt.
+ * Einträge OHNE eigenes "Ships From" bleiben immer. Ist die Herkunft unbekannt oder passt kein Eintrag, wird nichts gefiltert
+ * (nichts raten) — der Aufrufer meldet das. REINE Funktion.
+ */
+const SHIPS_FROM_KEYS = ['ships from', 'ship from', 'ships_from', 'shipfrom', 'versandort', 'versand aus', 'versandland'];
+
+export function entryShipsFrom(e: { attrs?: Record<string, string> }): string | null {
+  for (const [k, v] of Object.entries(e.attrs ?? {})) {
+    if (SHIPS_FROM_KEYS.includes(k.trim().toLowerCase()) && typeof v === 'string' && v.trim()) return v.trim();
+  }
+  return null;
+}
+
+export function filterEntriesByShipsFrom<T extends { attrs?: Record<string, string> }>(
+  entries: T[],
+  productShipsFrom: string | null | undefined,
+  isoOf: (label: string | null | undefined) => string | null,
+): { entries: T[]; removed: T[]; reason: string | null } {
+  const withOrigin = entries.filter(e => entryShipsFrom(e) !== null);
+  if (withOrigin.length === 0) return { entries: [...entries], removed: [], reason: null };
+  const want = isoOf(productShipsFrom);
+  if (!want) return { entries: [...entries], removed: [], reason: `Herkunft „${productShipsFrom ?? ''}" unbekannt — Varianten aus mehreren Lagern nicht gefiltert.` };
+  const keep = entries.filter(e => { const s = entryShipsFrom(e); return s === null || isoOf(s) === want; });
+  if (!keep.some(e => entryShipsFrom(e) !== null)) return { entries: [...entries], removed: [], reason: `Keine Variante mit Versand aus ${want} — nichts gefiltert.` };
+  return { entries: keep, removed: entries.filter(e => !keep.includes(e)), reason: null };
+}

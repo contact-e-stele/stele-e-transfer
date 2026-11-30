@@ -20,6 +20,9 @@ import { syncDisplayValuesOnRename } from "../../shared/variant-resolver";
 import { applyVariantRename, findDuplicateValues, renameContentKeys, translatedGroups, translateGroupName, translateVariantValue, valueKey } from "../../shared/variant-text-de";
 import { produkteSearchHref } from "../../shared/product-search";
 import { useLocation } from "wouter";
+import { entryShipsFrom } from "../../shared/variant-dedupe";
+import { countryIso } from "../../shared/origin-shipping";
+import { HERKUNFT_OPTIONS, herkunftVorbelegung, herkunftWeichtAb, herkunftBelegFehler } from "../../shared/herkunft-auswahl";
 import { planVolumeDiscount } from "../../shared/volume-discount";
 import { MultiRabattTable, useMultiRabattRule } from "../components/multi-rabatt";
 import { pruneRemovedVariantEntries, maxVariantsError, countVariantCombinations, MAX_VARIANT_COMBINATIONS } from "../../shared/variant-cleanup";
@@ -316,6 +319,9 @@ export default function Lieferanten() {
   const [rawGenLoading, setRawGenLoading] = useState(false);
   const [rawGenError, setRawGenError] = useState("");
   const [shipsFromInfo, setShipsFromInfo] = useState<{ country: string; isEU: boolean } | null>(null);
+  // P-2911-26B f: Ali-Angabe merken, die Wahl im Import-Tab (Herkunft-Auswahl) überschreibt shipsFromInfo.
+  const [aliShipsFromRaw, setAliShipsFromRaw] = useState<string | null>(null);
+  const [herkunftBeleg, setHerkunftBeleg] = useState("");
   const [generatedDescription, setGeneratedDescription] = useState("");
   const [trustedSuppliers, setTrustedSuppliers] = useState<Array<{
     id: number; shopName: string; shopUrl: string; aliStoreId: string | null; euConfirmed: boolean; category: string | null;
@@ -625,9 +631,12 @@ export default function Lieferanten() {
       // (seller = nur AliExpress Shop-Name, kein GPSR-Text)
 
       // EU-Filter: shipsFrom prüfen und anzeigen
-      if (data.shipsFrom) {
-        const euOk = isEUShipping(data.shipsFrom);
-        setShipsFromInfo({ country: data.shipsFrom, isEU: euOk });
+      setAliShipsFromRaw(data.shipsFrom ?? null);
+      // P-2911-26B f: vorbelegt aus Ali "Ships From" (nur erkannte Länder); sonst Ali-Rohwert wie bisher.
+      const vorbelegt = herkunftVorbelegung(data.shipsFrom) || data.shipsFrom;
+      if (vorbelegt) {
+        const euOk = isEUShipping(vorbelegt);
+        setShipsFromInfo({ country: vorbelegt, isEU: euOk });
       } else {
         setShipsFromInfo(null);
       }
@@ -738,6 +747,8 @@ export default function Lieferanten() {
     }));
     const deRename = applyVariantRename(0, groupsNow, groupsDe, baseEntries, { pinSku: false });
     if (!deRename.ok) { setSaveResult({ error: `Varianten auf Deutsch: ${deRename.error}` }); return; }
+    const belegFehler = herkunftBelegFehler(aliShipsFromRaw, shipsFromInfo?.country, herkunftBeleg); // P-2911-26B f
+    if (belegFehler) { setSaveResult({ error: belegFehler }); return; }
     setSaveLoading(true);
     setSaveResult(null);
     try {
@@ -882,7 +893,7 @@ export default function Lieferanten() {
 
   const reset = () => {
     setProduct(null); setResult(null); setEbayResult(null); setGpsrHersteller("");
-    setSaveResult(null); setUrlInput(""); setManualTitle(""); setShipsFromInfo(null);
+    setSaveResult(null); setUrlInput(""); setManualTitle(""); setShipsFromInfo(null); setAliShipsFromRaw(null); setHerkunftBeleg("");
     setManualDesc(""); setManualPrice(""); setBuyPrice(""); setEbayPrice("");
     setShowPreview(false); setVisibleImages([]); setAllImages([]); setExcludedImages(new Set()); setSelectedImage(0);
     setVariantContents({});
@@ -1272,6 +1283,36 @@ export default function Lieferanten() {
 
             {/* Bewertungs-Ampel (P-73) */}
             <RatingBanner reviewCount={product.reviewCount} rating={product.rating} />
+
+            {/* P-2911-26B f: Herkunft („Versand aus") wählen – vorbelegt aus Ali, gespeichert als products.shipsFrom */}
+            <div style={{ background: "#fff", border: "1.5px solid #E2E8F0", borderRadius: 12, padding: "10px 14px", marginBottom: 10 }}>
+              <label style={{ fontSize: 12, fontWeight: 700, display: "block", marginBottom: 4 }}>Herkunft (Versand aus)</label>
+              <select
+                value={herkunftVorbelegung(shipsFromInfo?.country) || ""}
+                onChange={e => {
+                  const v = e.target.value;
+                  setShipsFromInfo(v ? { country: v, isEU: isEUShipping(v) } : null);
+                }}
+                style={{ width: "100%", padding: "6px 8px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 13 }}
+              >
+                <option value="">– unbekannt (wird nicht gelistet) –</option>
+                {HERKUNFT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+              <div style={{ fontSize: 11, color: "#64748B", marginTop: 4 }}>
+                AliExpress sagt: {aliShipsFromRaw || "keine Angabe"}
+                {shipsFromInfo && herkunftWeichtAb(aliShipsFromRaw, shipsFromInfo.country) && (
+                  <span style={{ color: "#C2410C", fontWeight: 700 }}> · Abweichung von AliExpress – nur mit Beleg wählen. Ändert Lagerort, Versandrichtlinie und Einfuhr-Rechnung.</span>
+                )}
+              </div>
+              {shipsFromInfo && herkunftWeichtAb(aliShipsFromRaw, shipsFromInfo.country) && (
+                <input
+                  value={herkunftBeleg}
+                  onChange={e => setHerkunftBeleg(e.target.value)}
+                  placeholder="Beleg (Pflicht): Link oder POSTFACH-ERGEBNIS"
+                  style={{ width: "100%", marginTop: 6, padding: "6px 8px", borderRadius: 8, border: "1.5px solid #FED7AA", fontSize: 12 }}
+                />
+              )}
+            </div>
 
             {/* EU-Lager Banner */}
             {shipsFromInfo && (
@@ -2045,7 +2086,10 @@ export default function Lieferanten() {
                     </div>
                     {vp.map((v, i) => {
                       const isCheapest = v.price === minP;
-                      const attrLabel = Object.entries(v.attrs).filter(([k]) => !['ships from','ships_from','versandland','ship from','shipto','country'].includes(k.toLowerCase())).map(([,val]) => val).join(" / ") || `Variante …${v.skuId.slice(-6)}`;
+                      const attrLabelBase = Object.entries(v.attrs).filter(([k]) => !['ships from','ships_from','versandland','ship from','shipto','country'].includes(k.toLowerCase())).map(([,val]) => val).join(" / ") || `Variante …${v.skuId.slice(-6)}`;
+                      // P-3011-27A: Lager sichtbar machen — gespeichert werden nur Varianten aus der gewählten Herkunft (Server-Filter).
+                      const varShipsFrom = entryShipsFrom(v);
+                      const attrLabel = varShipsFrom ? `${attrLabelBase} · Versand aus ${varShipsFrom}${countryIso(varShipsFrom) && countryIso(varShipsFrom) === countryIso(shipsFromInfo?.country) ? "" : " (wird NICHT gespeichert)"}` : attrLabelBase;
                       const varEbayRaw = variantEbayPrices[v.skuId] ?? "";
                       const varEbay = parseFloat(varEbayRaw.replace(",", ".")) || 0;
                       // Herkunft/Zoll pro Variante — Default aus dem gescrapten Ships-From-Land.
