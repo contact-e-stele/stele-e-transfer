@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { HERKUNFT_OPTIONS, herkunftVorbelegung, herkunftWeichtAb } from './herkunft-auswahl';
+import { HERKUNFT_OPTIONS, herkunftVorbelegung, herkunftWeichtAb, herkunftBelegFehler } from './herkunft-auswahl';
 import { countryIso } from './origin-shipping';
 import { classifyOrigin } from './listing-origin';
 
@@ -27,5 +27,13 @@ describe('P-2911-26B f: Herkunft-Auswahl im Import-Tab', () => {
     expect(herkunftWeichtAb('Germany', 'Germany')).toBe(false);
     expect(herkunftWeichtAb('', 'Poland')).toBe(true);
     expect(herkunftWeichtAb('China', '')).toBe(false);
+  });
+  test('Abweichung ohne Beleg wird nicht gespeichert (Kalkulator 30.11. 10:55)', () => {
+    expect(herkunftBelegFehler('China', 'Germany', '')).not.toBeNull();
+    expect(herkunftBelegFehler('China', 'Germany', '  ')).not.toBeNull();
+    expect(herkunftBelegFehler('China', 'Germany', 'ERGEBNIS Nachrichten 30.11. 10:30')).toBeNull();
+    expect(herkunftBelegFehler('Germany', 'Germany', '')).toBeNull();
+    expect(herkunftBelegFehler('China', 'China', '')).toBeNull();
+    expect(herkunftBelegFehler('China', '', '')).toBeNull();
   });
 });

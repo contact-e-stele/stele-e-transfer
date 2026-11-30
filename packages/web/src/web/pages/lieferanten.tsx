@@ -20,7 +20,7 @@ import { syncDisplayValuesOnRename } from "../../shared/variant-resolver";
 import { applyVariantRename, findDuplicateValues, renameContentKeys, translatedGroups, translateGroupName, translateVariantValue, valueKey } from "../../shared/variant-text-de";
 import { produkteSearchHref } from "../../shared/product-search";
 import { useLocation } from "wouter";
-import { HERKUNFT_OPTIONS, herkunftVorbelegung, herkunftWeichtAb } from "../../shared/herkunft-auswahl";
+import { HERKUNFT_OPTIONS, herkunftVorbelegung, herkunftWeichtAb, herkunftBelegFehler } from "../../shared/herkunft-auswahl";
 import { planVolumeDiscount } from "../../shared/volume-discount";
 import { MultiRabattTable, useMultiRabattRule } from "../components/multi-rabatt";
 import { pruneRemovedVariantEntries, maxVariantsError, countVariantCombinations, MAX_VARIANT_COMBINATIONS } from "../../shared/variant-cleanup";
@@ -319,6 +319,7 @@ export default function Lieferanten() {
   const [shipsFromInfo, setShipsFromInfo] = useState<{ country: string; isEU: boolean } | null>(null);
   // P-2911-26B f: Ali-Angabe merken, die Wahl im Import-Tab (Herkunft-Auswahl) überschreibt shipsFromInfo.
   const [aliShipsFromRaw, setAliShipsFromRaw] = useState<string | null>(null);
+  const [herkunftBeleg, setHerkunftBeleg] = useState("");
   const [generatedDescription, setGeneratedDescription] = useState("");
   const [trustedSuppliers, setTrustedSuppliers] = useState<Array<{
     id: number; shopName: string; shopUrl: string; aliStoreId: string | null; euConfirmed: boolean; category: string | null;
@@ -744,6 +745,8 @@ export default function Lieferanten() {
     }));
     const deRename = applyVariantRename(0, groupsNow, groupsDe, baseEntries, { pinSku: false });
     if (!deRename.ok) { setSaveResult({ error: `Varianten auf Deutsch: ${deRename.error}` }); return; }
+    const belegFehler = herkunftBelegFehler(aliShipsFromRaw, shipsFromInfo?.country, herkunftBeleg); // P-2911-26B f
+    if (belegFehler) { setSaveResult({ error: belegFehler }); return; }
     setSaveLoading(true);
     setSaveResult(null);
     try {
@@ -888,7 +891,7 @@ export default function Lieferanten() {
 
   const reset = () => {
     setProduct(null); setResult(null); setEbayResult(null); setGpsrHersteller("");
-    setSaveResult(null); setUrlInput(""); setManualTitle(""); setShipsFromInfo(null); setAliShipsFromRaw(null);
+    setSaveResult(null); setUrlInput(""); setManualTitle(""); setShipsFromInfo(null); setAliShipsFromRaw(null); setHerkunftBeleg("");
     setManualDesc(""); setManualPrice(""); setBuyPrice(""); setEbayPrice("");
     setShowPreview(false); setVisibleImages([]); setAllImages([]); setExcludedImages(new Set()); setSelectedImage(0);
     setVariantContents({});
@@ -1299,6 +1302,14 @@ export default function Lieferanten() {
                   <span style={{ color: "#C2410C", fontWeight: 700 }}> · Abweichung von AliExpress – nur mit Beleg wählen. Ändert Lagerort, Versandrichtlinie und Einfuhr-Rechnung.</span>
                 )}
               </div>
+              {shipsFromInfo && herkunftWeichtAb(aliShipsFromRaw, shipsFromInfo.country) && (
+                <input
+                  value={herkunftBeleg}
+                  onChange={e => setHerkunftBeleg(e.target.value)}
+                  placeholder="Beleg (Pflicht): Link oder POSTFACH-ERGEBNIS"
+                  style={{ width: "100%", marginTop: 6, padding: "6px 8px", borderRadius: 8, border: "1.5px solid #FED7AA", fontSize: 12 }}
+                />
+              )}
             </div>
 
             {/* EU-Lager Banner */}

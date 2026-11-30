@@ -35,3 +35,11 @@ export function herkunftWeichtAb(aliShipsFrom: string | null | undefined, gewaeh
   const g = countryIso(gewaehlt);
   return !!g && a !== g;
 }
+
+/** Kalkulator-Prüfung 30.11. 10:55: Abweichung von Ali nur mit Beleg speichern (sonst sinken die Kosten ohne Grund).
+ *  Liefert eine Fehlermeldung oder null. */
+export function herkunftBelegFehler(aliShipsFrom: string | null | undefined, gewaehlt: string | null | undefined, beleg: string | null | undefined): string | null {
+  if (!gewaehlt || !herkunftWeichtAb(aliShipsFrom, gewaehlt)) return null;
+  if ((beleg ?? '').trim().length >= 5) return null;
+  return `Herkunft „${gewaehlt}" weicht von AliExpress („${aliShipsFrom || 'keine Angabe'}") ab — bitte Beleg eintragen (Link oder POSTFACH-ERGEBNIS), sonst wird nicht gespeichert.`;
+}
