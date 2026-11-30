@@ -2586,6 +2586,17 @@ const app = new Hono()
         if (tooMany) return c.json({ error: tooMany }, 422);
         // OFFEN 009 Punkt 3: gleiche Merkmale in mehreren AliExpress-SKUs (stele-242) → ein Eintrag je Kombination (höchster EK, SKU mit
         // größtem Lager), sonst wären mehr Einträge als Varianten gespeichert und das Listen scheitert mit "Mehrdeutig".
+        // P-3011-27A: erst nach gewählter Herkunft filtern (nur SKUs aus diesem Lager), dann Dubletten zusammenführen.
+        if (Array.isArray(body.variantPrices)) {
+          const { filterEntriesByShipsFrom } = await import('../shared/variant-dedupe');
+          const { countryIso } = await import('../shared/origin-shipping');
+          const sf = typeof (body as { shipsFrom?: unknown }).shipsFrom === 'string' ? (body as { shipsFrom?: string }).shipsFrom : null;
+          const f = filterEntriesByShipsFrom(body.variantPrices as unknown as Array<{ skuId: string; attrs?: Record<string, string> }>, sf, countryIso);
+          if (f.removed.length > 0) {
+            console.log(`[Import] Herkunft ${sf}: ${f.removed.length} Varianten aus anderen Lagern entfernt (${f.removed.map(x => x.skuId).join(', ')})`);
+            (body as { variantPrices?: unknown }).variantPrices = f.entries;
+          } else if (f.reason) console.log(`[Import] ${f.reason}`);
+        }
         if (Array.isArray(body.variantPrices) && groupsForLimit.length > 0) {
           const { mergeImportDuplicates } = await import('../shared/variant-dedupe');
           const m = mergeImportDuplicates(groupsForLimit, body.variantPrices as unknown as Parameters<typeof mergeImportDuplicates>[1]);

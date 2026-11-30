@@ -20,6 +20,8 @@ import { syncDisplayValuesOnRename } from "../../shared/variant-resolver";
 import { applyVariantRename, findDuplicateValues, renameContentKeys, translatedGroups, translateGroupName, translateVariantValue, valueKey } from "../../shared/variant-text-de";
 import { produkteSearchHref } from "../../shared/product-search";
 import { useLocation } from "wouter";
+import { entryShipsFrom } from "../../shared/variant-dedupe";
+import { countryIso } from "../../shared/origin-shipping";
 import { HERKUNFT_OPTIONS, herkunftVorbelegung, herkunftWeichtAb, herkunftBelegFehler } from "../../shared/herkunft-auswahl";
 import { planVolumeDiscount } from "../../shared/volume-discount";
 import { MultiRabattTable, useMultiRabattRule } from "../components/multi-rabatt";
@@ -2084,7 +2086,10 @@ export default function Lieferanten() {
                     </div>
                     {vp.map((v, i) => {
                       const isCheapest = v.price === minP;
-                      const attrLabel = Object.entries(v.attrs).filter(([k]) => !['ships from','ships_from','versandland','ship from','shipto','country'].includes(k.toLowerCase())).map(([,val]) => val).join(" / ") || `Variante …${v.skuId.slice(-6)}`;
+                      const attrLabelBase = Object.entries(v.attrs).filter(([k]) => !['ships from','ships_from','versandland','ship from','shipto','country'].includes(k.toLowerCase())).map(([,val]) => val).join(" / ") || `Variante …${v.skuId.slice(-6)}`;
+                      // P-3011-27A: Lager sichtbar machen — gespeichert werden nur Varianten aus der gewählten Herkunft (Server-Filter).
+                      const varShipsFrom = entryShipsFrom(v);
+                      const attrLabel = varShipsFrom ? `${attrLabelBase} · Versand aus ${varShipsFrom}${countryIso(varShipsFrom) && countryIso(varShipsFrom) === countryIso(shipsFromInfo?.country) ? "" : " (wird NICHT gespeichert)"}` : attrLabelBase;
                       const varEbayRaw = variantEbayPrices[v.skuId] ?? "";
                       const varEbay = parseFloat(varEbayRaw.replace(",", ".")) || 0;
                       // Herkunft/Zoll pro Variante — Default aus dem gescrapten Ships-From-Land.
