@@ -89,10 +89,21 @@ describe('Versandrichtlinie je Herkunft (nur gelesen)', () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toContain('"Versand aus China" fehlt');
   });
-  test('mit angelegten Richtlinien: China → FP-CN, EU und DE → FP-EU', () => {
+  test('mit angelegten Richtlinien: China → FP-CN, EU (Polen) → FP-EU', () => {
     expect(resolveFulfillmentPolicy(CN, WITH_ORIGIN_POLICIES)).toMatchObject({ ok: true, value: { id: 'FP-CN' } });
     expect(resolveFulfillmentPolicy(PL, WITH_ORIGIN_POLICIES)).toMatchObject({ ok: true, value: { id: 'FP-EU' } });
-    expect(resolveFulfillmentPolicy(DE, WITH_ORIGIN_POLICIES)).toMatchObject({ ok: true, value: { id: 'FP-EU' } });
+  });
+  // P-3011-27D: eBay lehnte 880 (App 295, Standort DE) mit der Auslands-Versandart ab → DE bekommt eine eigene Inlands-Richtlinie.
+  test('P-3011-27D: Deutschland → "Versand aus Deutschland" (echte Kontodaten 01.12.2026), nie mehr die EU-Auslands-Richtlinie', () => {
+    const live = [...WITH_ORIGIN_POLICIES, { id: '292059834014', name: 'Versand aus Deutschland', handlingDays: 3, services: ['DE_Paket'], freeShipping: true }];
+    const r = resolveFulfillmentPolicy(DE, live);
+    expect(r).toMatchObject({ ok: true, value: { id: '292059834014', services: ['DE_Paket'] } });
+    expect(resolveFulfillmentPolicy(PL, live)).toMatchObject({ ok: true, value: { id: 'FP-EU' } });
+  });
+  test('P-3011-27D: Deutschland ohne "Versand aus Deutschland" im Konto → Sperre statt EU-Auslands-Richtlinie', () => {
+    const r = resolveFulfillmentPolicy(DE, WITH_ORIGIN_POLICIES);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('"Versand aus Deutschland" fehlt');
   });
   test('doppelter Name → nicht eindeutig → Sperre', () => {
     const dup = [...WITH_ORIGIN_POLICIES, { id: 'FP-CN2', name: 'versand aus china', handlingDays: 3, services: [], freeShipping: true }];

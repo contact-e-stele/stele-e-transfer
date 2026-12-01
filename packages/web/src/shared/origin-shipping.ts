@@ -16,8 +16,8 @@
 import { deliveryTimeFor, mixedOriginError, type DeliveryTimes, type ListingOrigin } from './listing-origin';
 
 // Namen + Lesen der Versandrichtlinien: EINE Stelle in shared/fulfillment-policy.ts (auch vom Knopf Weg B, PR #268, genutzt).
-import { POLICY_NAME_CN, POLICY_NAME_EU, parseFulfillmentPolicies, type FulfillmentPolicyInfo } from './fulfillment-policy';
-export { POLICY_NAME_CN, POLICY_NAME_EU, parseFulfillmentPolicies, type FulfillmentPolicyInfo };
+import { POLICY_NAME_CN, POLICY_NAME_DE, POLICY_NAME_EU, parseFulfillmentPolicies, type FulfillmentPolicyInfo } from './fulfillment-policy';
+export { POLICY_NAME_CN, POLICY_NAME_DE, POLICY_NAME_EU, parseFulfillmentPolicies, type FulfillmentPolicyInfo };
 
 /** Ländername (wie AliExpress "Ships From" ihn liefert) → ISO-2. Nur Länder, die isEuShipFrom kennt, plus China. */
 const COUNTRY_ISO: Array<[RegExp, string]> = [
@@ -134,7 +134,9 @@ export function locationCreateBody(spec: LocationSpec) {
 export function policyNameFor(origin: ListingOrigin): string | null {
   if (origin.mixed) return null;
   if (origin.kind === 'CN') return POLICY_NAME_CN;
-  if (origin.kind === 'DE' || origin.kind === 'EU') return POLICY_NAME_EU;
+  // P-3011-27D: Deutschland = Inlandsversand („Versand aus Deutschland“), übrige EU-Länder = „Versand aus EU-Lager“ (Ausland).
+  if (origin.kind === 'DE') return POLICY_NAME_DE;
+  if (origin.kind === 'EU') return POLICY_NAME_EU;
   return null;
 }
 

@@ -11,6 +11,12 @@
 
 export const POLICY_NAME_CN = 'Versand aus China';
 export const POLICY_NAME_EU = 'Versand aus EU-Lager';
+/**
+ * P-3011-27D (Inhaber 01.12.2026 11:51 „ja 27D 3 Tage“): Ware aus einem Lager IN Deutschland braucht eine Inlands-Versandart —
+ * eBay lehnt „Versand mit Nachverfolgung aus dem Ausland“ bei Artikelstandort DE ab. Die Richtlinie wurde im eBay-Konto von
+ * Hand angelegt (292059834014, DE_Paket kostenlos, Bearbeitung 3 Werktage, Hiddensee ausgeschlossen); die App legt sie NICHT an.
+ */
+export const POLICY_NAME_DE = 'Versand aus Deutschland';
 
 export type PolicyOrigin = 'CN' | 'EU';
 
