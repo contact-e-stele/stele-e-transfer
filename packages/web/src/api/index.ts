@@ -5484,14 +5484,16 @@ app.put('/settings/origin-locations', async (c) => {
 app.get('/ebay/fulfillment-policies', async (c) => {
   try {
     const { fetchFulfillmentPolicies } = await import('./ebay');
-    const { resolveFulfillmentPolicy, POLICY_NAME_CN, POLICY_NAME_EU } = await import('../shared/origin-shipping');
+    const { resolveFulfillmentPolicy, POLICY_NAME_CN, POLICY_NAME_DE, POLICY_NAME_EU } = await import('../shared/origin-shipping');
     const policies = await fetchFulfillmentPolicies();
     const cn = resolveFulfillmentPolicy({ kind: 'CN', label: 'China', mixed: false, perVariant: [] }, policies);
+    const de = resolveFulfillmentPolicy({ kind: 'DE', label: 'Germany', mixed: false, perVariant: [] }, policies);
     const eu = resolveFulfillmentPolicy({ kind: 'EU', label: 'Poland', mixed: false, perVariant: [] }, policies);
     return c.json({
       policies,
       mapping: {
         CN: cn.ok ? { name: POLICY_NAME_CN, id: cn.value.id } : { name: POLICY_NAME_CN, error: cn.error },
+        DE: de.ok ? { name: POLICY_NAME_DE, id: de.value.id } : { name: POLICY_NAME_DE, error: de.error },
         EU: eu.ok ? { name: POLICY_NAME_EU, id: eu.value.id } : { name: POLICY_NAME_EU, error: eu.error },
       },
     }, 200);
