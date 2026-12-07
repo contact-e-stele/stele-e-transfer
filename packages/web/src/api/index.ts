@@ -4922,6 +4922,28 @@ app.post('/products/:id/achsen-umbenennen', async (c) => {
   } catch (e) { return c.json({ error: String(e) }, 500); }
 });
 
+// Variantenwerte umbenennen (Inhaber 07.12.2026 17:03, stele-299 „3-layer“ → „3 Ebenen“). Body { achse, renames: {alt: neu}, confirm? }.
+// Nur Werte ohne Verkäufe (eBay lehnt verkaufte ab). Ohne confirm nur Vorschau. Preis, Menge, Offer, SKU bleiben.
+app.post('/products/:id/werte-umbenennen', async (c) => {
+  const id = parseInt(c.req.param('id'));
+  if (isNaN(id)) return c.json({ error: 'Ungültige ID' }, 400);
+  const body = await c.req.json().catch(() => ({})) as { achse?: unknown; renames?: unknown; confirm?: unknown };
+  const achse = typeof body.achse === 'string' ? body.achse.trim() : '';
+  if (!achse) return c.json({ error: 'achse fehlt, z. B. "Ausführung"' }, 400);
+  const renames = body.renames && typeof body.renames === 'object' && !Array.isArray(body.renames)
+    ? Object.fromEntries(Object.entries(body.renames as Record<string, unknown>).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, (v as string).trim()]))
+    : {};
+  if (Object.keys(renames).length === 0) return c.json({ error: 'renames fehlt, z. B. {"3-layer":"3 Ebenen"}' }, 400);
+  try {
+    const { getAccessToken, EBAY_API_BASE_URL, sanitizeItemProductForPut, stripZeroWeight } = await import('./ebay');
+    const { renameListingValues } = await import('./axis-rename');
+    const r = await renameListingValues({ productId: id, achse, renames, confirm: body.confirm === true, token: await getAccessToken(), baseUrl: EBAY_API_BASE_URL,
+      prepareItem: (item) => { if (item.product) item.product = sanitizeItemProductForPut(item.product as Record<string, unknown>); stripZeroWeight(item); } });
+    console.log(`[Werte umbenennen] stele-${id} ${r.mode}: ${r.achse} ${JSON.stringify(r.renames)} ${r.error ?? ''} verified=${r.verified}`);
+    return c.json(r, r.error ? 400 : 200);
+  } catch (e) { return c.json({ error: String(e) }, 500); }
+});
+
 // Sammel-Weg: alle gelisteten Produkte mit Merkmalen, je Aufruf höchstens 10 (Render-Zeitlimit). productIds optional.
 app.post('/products/merkmale-live-all', async (c) => {
   const body = await c.req.json().catch(() => ({})) as { confirm?: unknown; productIds?: unknown; offset?: unknown };
