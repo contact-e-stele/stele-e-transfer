@@ -2820,7 +2820,7 @@ const app = new Hono()
     // product.sellPrice ungeprüft zu übernehmen. Nur wenn kein buyPrice bekannt ist (z.B. manuell
     // angelegtes Produkt ohne AliExpress-Quelle), bleibt der gespeicherte sellPrice die Quelle.
     const { isChinaShipping: isChinaShippingForListing } = await import('./price-monitor');
-    const { computeMinSellPrice, DEFAULT_PRICING_CONFIG, ebayFeeRatePercentFor, aliShippingOverride } = await import('../shared/pricing');
+    const { computeMinSellPrice, DEFAULT_PRICING_CONFIG, ebayFeeRatePercentFor, aliShippingOverride, parseVariantSellPrices } = await import('../shared/pricing');
     const adRateForListing = product.adRate ?? DEFAULT_PRICING_CONFIG.defaultAdRatePercent;
     const calcSellPriceForListing = (buyPrice: number) => computeMinSellPrice({
       earUmlageEur: earUmlageFor(product), // A-029: nur Elektro = ja, sonst 0 → Formel unverändert
@@ -2832,8 +2832,10 @@ const app = new Hono()
       aliShippingEur: aliShippingOverride(product.shippingCost), // K1 (Nr 173)
     }).minSellPrice;
 
+    // P-0812-32 C: ein gespeicherter (z. B. von Hand gesetzter) VK bleibt stehen, solange er ≥ Mindestpreis ist.
+    const { keepHandPrice, handPriceForVariant } = await import('../shared/listing-hand-price');
     let effectiveSellPrice: number | null = product.buyPrice != null
-      ? calcSellPriceForListing(product.buyPrice)
+      ? keepHandPrice(calcSellPriceForListing(product.buyPrice), product.sellPrice)
       : product.sellPrice;
     if (!effectiveSellPrice) {
       try {
@@ -2916,10 +2918,14 @@ const app = new Hono()
         try {
           const parsed = JSON.parse(product.variantPrices ?? '[]');
           if (!Array.isArray(parsed)) return [];
+          // P-0812-32 C: gespeicherter Varianten-VK (variant_sell_prices, bei genau einer Variante ersatzweise der Artikel-VK)
+          // bleibt stehen, solange er ≥ frisch gerechnetem Mindestpreis ist; sonst Mindestpreis wie bisher.
+          const storedVsp = parseVariantSellPrices(product.variantSellPrices);
+          const offeredCount = variantGroups.length > 0 ? variantGroups.reduce((n, g) => n * Math.max(1, g.values.length), 1) : 1;
           return (parsed as Array<{ sku?: string; skuId?: string; name?: string; ebayPrice?: number; price?: number; attrs?: Record<string, string>; imageUrl?: string; displayValues?: Record<string, string> }>).map(v => ({
             ...v,
             ebayPrice: typeof v.price === 'number' && v.price > 0
-              ? calcSellPriceForListing(v.price)
+              ? keepHandPrice(calcSellPriceForListing(v.price), handPriceForVariant(v.skuId, storedVsp, product.sellPrice, offeredCount))
               : v.ebayPrice,
           }));
         } catch { /* ignore */ }
